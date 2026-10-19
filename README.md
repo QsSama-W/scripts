@@ -39,6 +39,7 @@
 | **测试** | |
 | `nq_test.sh` | NodeQuality 节点质量测试 |
 | `speed-test.sh` | 下载速度测试 |
+| `ssh_cleanup.sh` | SSH密钥临时清理脚本 |
 
 
 ## 一键安装
@@ -226,4 +227,12 @@ Debian / Ubuntu 通用：
 ```bash
 # cpuinfo-fix.sh
 wget -O cpuinfo-fix.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/cpuinfo-fix.sh?t=$RANDOM" && bash cpuinfo-fix.sh
+```
+
+### SSH密钥临时清理脚本
+
+Debian / Ubuntu 通用：
+```bash
+# ssh_cleanup.sh
+wget -O ssh_cleanup.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/ssh_cleanup.sh?t=$RANDOM" && bash ssh_cleanup.sh
 ```
