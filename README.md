@@ -21,6 +21,7 @@
 | `jiance.sh` | 进程管理器 |
 | `tmpfs.sh` | 配置2G的tmp缓存 |
 | `cpuinfo-fix.sh` | CPU型号伪装 |
+| `ssh-port-switch.sh` | SSH端口修改 |
 | **网络 / IPv6** | |
 | `v6set.sh` | IPv6 地址管理工具 |
 | `v6dns.sh` | 纯V6机器自动配置NAT64 DNS |
@@ -262,4 +263,12 @@ Debian / Ubuntu 通用：
 ```bash
 # bt-ipv6-fix.sh
 wget -O bt-ipv6-fix.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/bt-ipv6-fix.sh?t=$RANDOM" && bash bt-ipv6-fix.sh
+```
+
+### SSH端口修改
+
+Debian / Ubuntu 通用：
+```bash
+# ssh-port-switch.sh
+wget -O ssh-port-switch.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/ssh-port-switch.sh?t=$RANDOM" && bash ssh-port-switch.sh
 ```
