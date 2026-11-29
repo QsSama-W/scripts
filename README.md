@@ -35,7 +35,9 @@
 | `mount_www.sh` | 挂载数据盘到 /www |
 | `frps_manager.sh` | 安装FRPS |
 | `frpc_manager.sh` | 安装FRPC |
-| `bt_panel.sh` | 宝塔面板安装 |
+| `bt_panel.sh` | 宝塔面板[正式版]安装 |
+| `bt_panel_12.sh` | 宝塔面板[稳定版]安装 |
+| `bt-ipv6-fix.sh` | 宝塔面板v6访问修复 |
 | `1panel.sh` | 1panel安装 |
 | **测试** | |
 | `nq_test.sh` | NodeQuality 节点质量测试 |
@@ -166,12 +168,20 @@ wget -O cftun-setup.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/
 wget -O cftun-uninstall.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/cftun-uninstall.sh?t=$RANDOM" && bash cftun-uninstall.sh
 ```
 
-### 宝塔面板安装
+### 宝塔面板[正式版]安装
 
 Debian / Ubuntu 通用：
 ```bash
 # bt_panel.sh
 wget -O install_panel.sh https://download.bt.cn/install/install_panel.sh && bash install_panel.sh ed8484bec
+```
+
+### 宝塔面板[稳定版]安装
+
+Debian / Ubuntu 通用：
+```bash
+# bt_panel_12.sh
+wget -O install.sh https://download.bt.cn/install/installStable_12.sh && bash install.sh 3Tmtilpm
 ```
 
 ### 1panel安装
@@ -244,4 +254,12 @@ Debian / Ubuntu 通用：
 ```bash
 # warp-v6only.sh
 wget -O warp-v6only.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/warp-v6only.sh?t=$RANDOM" && bash warp-v6only.sh
+```
+
+### 宝塔面板v6访问修复
+
+Debian / Ubuntu 通用：
+```bash
+# bt-ipv6-fix.sh
+wget -O bt-ipv6-fix.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/bt-ipv6-fix.sh?t=$RANDOM" && bash bt-ipv6-fix.sh
 ```
