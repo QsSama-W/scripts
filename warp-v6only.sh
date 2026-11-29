@@ -537,6 +537,23 @@ restart_warp() {
   verify || true
 }
 
+# 只重建开机自启，不碰隧道和账号（unit 被误删/被 disable 时用）
+autostart() {
+  root_check
+  if [ ! -f "$CONF" ]; then
+    die "还没有安装，先执行: warp install"
+  fi
+  if ! has systemctl; then
+    die '本机没有 systemd，请自己写 init 脚本或 crontab @reboot 拉起 wg-quick up warp'
+  fi
+  enable_service
+  if systemctl is-enabled warp-v6only.service >/dev/null 2>&1; then
+    log "开机自启已启用: $(systemctl is-enabled warp-v6only.service 2>/dev/null)"
+  else
+    warn '自启状态异常，检查: systemctl status warp-v6only.service'
+  fi
+}
+
 # ------------------------------------------------------------- 下载助手
 
 gh_fetch() {
@@ -653,6 +670,7 @@ warp-v6only.sh v$VERSION —— 给纯 IPv6 主机套 WARP IPv4 出口
   warp status            接口状态 + 出口自测
   warp verify            只测出口
   warp restart           重启隧道
+  warp autostart         只重建开机自启（unit 丢了或被 disable 时用）
   warp selfcheck         IPv6 不通就撤下隧道
   warp link              把 warp 命令装到 $BIN_LINK
   warp fetch <url> <dst> 下载单个静态文件
@@ -684,6 +702,7 @@ case "$cmd" in
   status|s)           status ;;
   verify|v)           verify ;;
   restart|r)          restart_warp ;;
+  autostart|enable)   autostart ;;
   selfcheck|check)    selfcheck ;;
   link)               link_entry ;;
   fetch)              gh_fetch "$(arg 1)" "$(arg 2)" ;;
