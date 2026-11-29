@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # warp-v6only.sh —— 给纯 IPv6 主机套一个 WARP IPv4 出口
-# v2.5.0 | Linux + systemd + bash
+# v2.5.1 | Linux + systemd + bash
 #
 # 铁律：绝不碰 IPv6。
 #   隧道只收 0.0.0.0/0；配置里没有 DNS 键，不会改写 /etc/resolv.conf；
@@ -11,7 +11,7 @@
 set -euo pipefail
 umask 077
 
-VERSION='2.5.0'
+VERSION='2.5.1'
 SELF=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
 
 IFACE='warp'
@@ -717,6 +717,7 @@ warp-v6only.sh v$VERSION —— 给纯 IPv6 主机套 WARP IPv4 出口
   warp status            接口状态 + 出口自测
   warp verify            只测出口
   warp restart           重启隧道
+  warp start             幂等拉起隧道（systemd 的 ExecStart 调的就是它）
   warp autostart         只重建开机自启（unit 丢了或被 disable 时用）
   warp selfcheck         IPv6 不通就撤下隧道
   warp link              把 warp 命令装到 $BIN_LINK
@@ -749,6 +750,7 @@ case "$cmd" in
   status|s)           status ;;
   verify|v)           verify ;;
   restart|r)          restart_warp ;;
+  bringup|start)      bringup ;;
   autostart|enable)   autostart ;;
   selfcheck|check)    selfcheck ;;
   link)               link_entry ;;
