@@ -30,6 +30,7 @@
 | `install_ddns_go.sh` | 安装/更新 DDNS-GO |
 | `cftun-setup.sh` | 安装CloudFlared Tunnel |
 | `cftun-uninstall.sh` | 卸载CloudFlared Tunnel |
+| `warp-v6only.sh` | 安装WARP(仅增加v4出口) |
 | **安装 / 部署** | |
 | `mount_www.sh` | 挂载数据盘到 /www |
 | `frps_manager.sh` | 安装FRPS |
@@ -235,4 +236,12 @@ Debian / Ubuntu 通用：
 ```bash
 # ssh_cleanup.sh
 wget -O ssh_cleanup.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/ssh_cleanup.sh?t=$RANDOM" && bash ssh_cleanup.sh
+```
+
+### WARP安装
+
+Debian / Ubuntu 通用：
+```bash
+# warp-v6only.sh
+wget -O warp-v6only.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/warp-v6only.sh?t=$RANDOM" && bash warp-v6only.sh
 ```
