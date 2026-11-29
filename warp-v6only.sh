@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # warp-v6only.sh —— 给纯 IPv6 主机套一个 WARP IPv4 出口
-# v2.4.0 | Linux + systemd + bash
+# v2.5.0 | Linux + systemd + bash
 #
 # 铁律：绝不碰 IPv6。
 #   隧道只收 0.0.0.0/0；配置里没有 DNS 键，不会改写 /etc/resolv.conf；
@@ -11,7 +11,7 @@
 set -euo pipefail
 umask 077
 
-VERSION='2.4.0'
+VERSION='2.5.0'
 SELF=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
 
 IFACE='warp'
@@ -301,19 +301,40 @@ PY
 
 # ------------------------------------------------------------ 开机服务
 
+# 幂等拉起：已经起来就直接成功；开机时网络没就绪就最多重试 60 秒。
+# unit 的 ExecStart 用它，所以 "手动起过" 和 "systemd 起过" 状态不会打架。
+bringup() {
+  local i=0
+  if wg show "$IFACE" >/dev/null 2>&1; then
+    return 0
+  fi
+  while [ "$i" -lt 30 ]; do
+    if wg-quick up "$IFACE" 2>/dev/null; then
+      return 0
+    fi
+    i=$((i + 1))
+    sleep 2
+  done
+  warn "60 秒内没能拉起 $IFACE，最后一次输出："
+  wg-quick up "$IFACE" || true
+  return 1
+}
+
 enable_service() {
-  local wgq post
+  local wgq startcmd post
   if ! has systemctl; then
     warn '没有 systemctl，跳过开机自启（重启后不会自动拉起）'
     return 0
   fi
   wgq=$(command -v wg-quick) || die '找不到 wg-quick'
 
-  # 开机兜底：链路起来 8 秒后跑一次自检，IPv6 断了就自己撤；
-  # 自检不通过也不让整个 unit 变 failed。
+  # 默认走脚本自己的 bringup（幂等 + 等网络），脚本不在了才退回裸 wg-quick。
+  # ExecStartPost 是开机兜底：8 秒后自检，IPv6 断了就撤，失败也不影响 unit 状态。
+  startcmd="$wgq up $IFACE"
   post=''
-  if [ -x "$SELF" ]; then
-    post="ExecStartPost=/bin/sh -c \"sleep 8; $SELF selfcheck || true\""
+  if [ -f "$SELF" ]; then
+    startcmd="/bin/bash \"$SELF\" bringup"
+    post="ExecStartPost=/bin/sh -c 'sleep 8; /bin/bash \"$SELF\" selfcheck || true'"
   fi
 
   cat > "$SVC" <<EOF
@@ -325,10 +346,10 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=$wgq up $IFACE
+ExecStart=$startcmd
 $post
-ExecStop=$wgq down $IFACE
-TimeoutStartSec=60
+ExecStop=-$wgq down $IFACE
+TimeoutStartSec=120
 
 [Install]
 WantedBy=multi-user.target
@@ -337,6 +358,18 @@ EOF
   systemctl daemon-reload
   systemctl enable "$SVC" >/dev/null 2>&1 || warn '开机自启设置失败'
   log '开机服务已安装: warp-v6only.service'
+}
+
+# 让 systemd 的视角和真实状态对齐：有 unit 就走 systemctl start，
+# 这样 oneshot 会进入 active (exited)，面板不会再出现"已连接 + inactive"。
+start_service() {
+  if has systemctl && [ -f "$SVC" ]; then
+    if systemctl start warp-v6only.service 2>/dev/null; then
+      return 0
+    fi
+    warn 'systemctl start 没成功，改为直接拉起'
+  fi
+  bringup
 }
 
 # ---------------------------------------------------------- 出口自测
@@ -450,7 +483,7 @@ install_warp() {
   enable_service
 
   log "拉起 $IFACE（全程不碰 IPv6）"
-  wg-quick up "$IFACE"
+  start_service || die "拉起 $IFACE 失败，检查: journalctl -xe"
 
   # 兜底：隧道不能以 IPv6 为代价，一旦发现立刻整体回滚。
   sleep 1
@@ -506,28 +539,39 @@ menu_install() {
   fi
   if wg show "$IFACE" >/dev/null 2>&1; then
     log '配置已存在，隧道已在运行'
-  else
-    log "配置已存在，拉起 $IFACE"
-    wg-quick up "$IFACE"
-    sleep 1
-    if ! v6_alive; then
-      wg-quick down "$IFACE" >/dev/null 2>&1 || true
-      die '拉起后 IPv6 不通，已撤下'
-    fi
-    log 'IPv6 正常'
+    start_service || true      # 顺手把 systemd 状态对齐
+    link_entry || true
+    verify || true
+    return 0
   fi
+  log "配置已存在，拉起 $IFACE"
+  start_service || die "拉起 $IFACE 失败，检查: journalctl -xe"
+  sleep 1
+  if ! v6_alive; then
+    wg-quick down "$IFACE" >/dev/null 2>&1 || true
+    die '拉起后 IPv6 不通，已撤下'
+  fi
+  log 'IPv6 正常'
   link_entry || true
   verify || true
 }
 
 restart_warp() {
   root_check
-  if wg show "$IFACE" >/dev/null 2>&1; then
-    log "关闭 $IFACE"
-    wg-quick down "$IFACE"
+  if has systemctl && [ -f "$SVC" ]; then
+    log '通过 systemd 重启'
+    if ! systemctl restart warp-v6only.service 2>/dev/null; then
+      warn 'systemctl restart 失败，改为直接重启'
+      if wg show "$IFACE" >/dev/null 2>&1; then wg-quick down "$IFACE" || true; fi
+      bringup || die "拉起 $IFACE 失败"
+    fi
+  else
+    if wg show "$IFACE" >/dev/null 2>&1; then
+      log "关闭 $IFACE"
+      wg-quick down "$IFACE"
+    fi
+    bringup || die "拉起 $IFACE 失败"
   fi
-  log "启动 $IFACE"
-  wg-quick up "$IFACE"
   sleep 1
   if ! v6_alive; then
     wg-quick down "$IFACE" >/dev/null 2>&1 || true
@@ -537,7 +581,7 @@ restart_warp() {
   verify || true
 }
 
-# 只重建开机自启，不碰隧道和账号（unit 被误删/被 disable 时用）
+# 只重建开机自启，不碰账号（unit 被误删/被 disable 时用）
 autostart() {
   root_check
   if [ ! -f "$CONF" ]; then
@@ -547,6 +591,7 @@ autostart() {
     die '本机没有 systemd，请自己写 init 脚本或 crontab @reboot 拉起 wg-quick up warp'
   fi
   enable_service
+  start_service || warn '自启已注册，但本次拉起失败；稍后可用: warp restart'
   if systemctl is-enabled warp-v6only.service >/dev/null 2>&1; then
     log "开机自启已启用: $(systemctl is-enabled warp-v6only.service 2>/dev/null)"
   else
