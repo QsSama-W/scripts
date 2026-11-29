@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # warp-v6only.sh —— 给纯 IPv6 主机套一个 WARP IPv4 出口
-# v2.3.0 | Linux + systemd + bash
+# v2.4.0 | Linux + systemd + bash
 #
 # 铁律：绝不碰 IPv6。
 #   隧道只收 0.0.0.0/0；配置里没有 DNS 键，不会改写 /etc/resolv.conf；
@@ -11,7 +11,7 @@
 set -euo pipefail
 umask 077
 
-VERSION='2.3.0'
+VERSION='2.4.0'
 SELF=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
 
 IFACE='warp'
@@ -601,8 +601,9 @@ panel_state() {
   printf '%s\n' '  3) 只测出口'
   printf '%s\n' '  4) 重启隧道'
   printf '%s\n' '  5) IPv6 自检 / 救援'
-  printf '%s\n' '  6) 卸载（停服务 + 注销设备）'
-  printf '%s\n' '  7) 安装 warp 命令到 /usr/local/bin'
+  printf '%s\n' '  6) 重建开机自启（unit）'
+  printf '%s\n' '  7) 卸载（停服务 + 注销设备）'
+  printf '%s\n' '  8) 安装 warp 命令到 /usr/local/bin'
   printf '%s\n\n' '  q) 退出'
 }
 
@@ -650,8 +651,9 @@ panel() {
       3) run_action verify ;;
       4) run_action restart_warp ;;
       5) run_action selfcheck ;;
-      6) ask_uninstall ;;
-      7) run_action link_entry ;;
+      6) run_action autostart ;;
+      7) ask_uninstall ;;
+      8) run_action link_entry ;;
       q|Q|0) break ;;
       '') ;;
       *) warn '无效输入'; sleep 1 ;;
