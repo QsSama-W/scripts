@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # warp-v6only.sh —— 给纯 IPv6 主机套一个 WARP IPv4 出口
-# v2.6.0 | Linux + systemd + bash
+# v2.6.1 | Linux + systemd + bash
 #
 # 铁律：绝不碰 IPv6。
 #   隧道只收 0.0.0.0/0；配置里没有 DNS 键，不会改写 /etc/resolv.conf；
@@ -16,10 +16,13 @@
 #   4. 开机先等 IPv6 就绪（最多 120s）再拉起，避免把 IPv4 打进死隧道
 #   5. 出口长时间不通自动重新注册设备（换新密钥/新 IP），不需要人工重装
 #   6. 修掉 ExecStartPost 里 $SELF 被 systemd 展开成空串、自检从未执行的 bug
+# v2.6.1 修复：
+#   systemctl is-enabled/is-active 只认 unit 名，传绝对路径会失败，
+#   导致 autostart 明明成功却报"自启状态异常"（假警报）
 set -euo pipefail
 umask 077
 
-VERSION='2.6.0'
+VERSION='2.6.1'
 SELF=$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")
 
 IFACE='warp'
@@ -29,6 +32,10 @@ ACC="$WG_DIR/warp-account.json"
 SVC='/etc/systemd/system/warp-v6only.service'
 WD_SVC='/etc/systemd/system/warp-v6only-watchdog.service'
 WD_TMR='/etc/systemd/system/warp-v6only-watchdog.timer'
+# systemctl is-enabled / is-active 只认 unit 名，传绝对路径会直接失败（老版本踩过）
+SVC_NAME='warp-v6only.service'
+WD_SVC_NAME='warp-v6only-watchdog.service'
+WD_TMR_NAME='warp-v6only-watchdog.timer'
 BIN_LINK='/usr/local/bin/warp'
 SELF_PIN='/usr/local/sbin/warp-v6only'
 LOCK='/run/warp-v6only.lock'
@@ -704,11 +711,11 @@ EOF
 
   chmod 644 "$SVC" "$WD_SVC" "$WD_TMR"
   systemctl daemon-reload
-  systemctl enable "$SVC" >/dev/null 2>&1 || warn '开机自启设置失败'
-  if systemctl enable --now "$WD_TMR" >/dev/null 2>&1; then
+  systemctl enable "$SVC_NAME" >/dev/null 2>&1 || warn '开机自启设置失败'
+  if systemctl enable --now "$WD_TMR_NAME" >/dev/null 2>&1; then
     log '看门狗已启用（每 2 分钟自愈一次）'
   else
-    systemctl enable "$WD_TMR" >/dev/null 2>&1 || warn '看门狗启用失败'
+    systemctl enable "$WD_TMR_NAME" >/dev/null 2>&1 || warn '看门狗启用失败'
   fi
   log '开机服务已安装: warp-v6only.service + warp-v6only-watchdog.timer'
 }
@@ -725,7 +732,7 @@ unit_stale() {  # 缺 unit 或还是老版本（没有 boot / 看门狗）都要
 # 这样 oneshot 会进入 active (exited)，面板不会再出现"已连接 + inactive"。
 start_service() {
   if has systemctl && [ -f "$SVC" ]; then
-    if systemctl start warp-v6only.service 2>/dev/null; then
+    if systemctl start "$SVC_NAME" 2>/dev/null; then
       return 0
     fi
     warn 'systemctl start 没成功，改为直接拉起'
@@ -739,8 +746,8 @@ cleanup_partial() {
   warn '回滚中'
   wg_purge
   if has systemctl; then
-    systemctl disable --now "$WD_TMR" >/dev/null 2>&1 || true
-    systemctl disable "$SVC" >/dev/null 2>&1 || true
+    systemctl disable --now "$WD_TMR_NAME" >/dev/null 2>&1 || true
+    systemctl disable "$SVC_NAME" >/dev/null 2>&1 || true
     rm -f "$SVC" "$WD_SVC" "$WD_TMR"
     systemctl daemon-reload >/dev/null 2>&1 || true
   fi
@@ -818,9 +825,9 @@ install_warp() {
 uninstall_warp() {
   root_check
   if has systemctl; then
-    systemctl disable --now "$WD_TMR" >/dev/null 2>&1 || true
+    systemctl disable --now "$WD_TMR_NAME" >/dev/null 2>&1 || true
     if [ -f "$SVC" ]; then
-      systemctl disable --now "$SVC" >/dev/null 2>&1 || true
+      systemctl disable --now "$SVC_NAME" >/dev/null 2>&1 || true
       rm -f "$SVC"
     fi
     rm -f "$WD_SVC" "$WD_TMR"
@@ -844,8 +851,8 @@ status() {
     wg show "$IFACE"
     printf '  握手指数   %s 秒前\n' "$(hs_age)"
     if has systemctl; then
-      printf '  服务       %s\n' "$(systemctl is-active warp-v6only.service 2>/dev/null || true)"
-      printf '  看门狗     %s\n' "$(systemctl is-active warp-v6only-watchdog.timer 2>/dev/null || true)"
+      printf '  服务       %s\n' "$(systemctl is-active "$SVC_NAME" 2>/dev/null || true)"
+      printf '  看门狗     %s\n' "$(systemctl is-active "$WD_TMR_NAME" 2>/dev/null || true)"
     fi
   else
     warn "$IFACE 未运行"
@@ -868,6 +875,9 @@ menu_install() {
   if unit_stale && has systemctl; then
     warn '检测到旧版开机服务，正在升级'
     enable_service
+    # 文件换了不等于在跑的是新逻辑：oneshot 已是 active 时 start 是空操作
+    systemctl restart "$SVC_NAME" >/dev/null 2>&1 || true
+    log '运行中的服务已切到新逻辑'
   fi
   if tunnel_up; then
     log '配置已存在，隧道已在运行'
@@ -894,7 +904,7 @@ restart_warp() {
   # 父进程持锁就成了自锁，boot 会直接判定"有任务在跑"然后什么都不做。
   if has systemctl && [ -f "$SVC" ]; then
     log '通过 systemd 重启'
-    if ! systemctl restart warp-v6only.service 2>/dev/null; then
+    if ! systemctl restart "$SVC_NAME" 2>/dev/null; then
       warn 'systemctl restart 失败，改为直接重启'
       wg_purge
       bringup || die "拉起 $IFACE 失败"
@@ -917,6 +927,7 @@ restart_warp() {
 
 # 只重建开机自启，不碰账号（unit 被误删/被 disable 时用）
 autostart() {
+  local was_stale=0
   root_check
   if [ ! -f "$CONF" ]; then
     die "还没有安装，先执行: warp install"
@@ -924,13 +935,20 @@ autostart() {
   if ! has systemctl; then
     die '本机没有 systemd，请自己写 init 脚本或 crontab @reboot 拉起 wg-quick up warp'
   fi
+  if unit_stale; then was_stale=1; fi
   enable_service
-  if systemctl is-enabled "$SVC" >/dev/null 2>&1; then
-    log "开机自启已启用: $(systemctl is-enabled "$SVC" 2>/dev/null)"
-  else
-    warn '自启状态异常，检查: systemctl status warp-v6only.service'
+  if [ "$was_stale" -eq 1 ]; then
+    # unit 文件更新了，但 oneshot 处于 active 时 systemctl start 是空操作，
+    # 不 restart 就还在跑旧逻辑（这正是"面板显示成功、重启后照样不自启"的来源）。
+    log '运行中的是旧版服务，重启以切换'
+    systemctl restart "$SVC_NAME" >/dev/null 2>&1 || true
   fi
-  log "看门狗状态: $(systemctl is-active warp-v6only-watchdog.timer 2>/dev/null || printf 'inactive')"
+  if systemctl is-enabled "$SVC_NAME" >/dev/null 2>&1; then
+    log "开机自启已启用: $(systemctl is-enabled "$SVC_NAME" 2>/dev/null)"
+  else
+    warn "自启未生效，执行: systemctl enable $SVC_NAME && systemctl status $SVC_NAME"
+  fi
+  log "看门狗状态: $(systemctl is-active "$WD_TMR_NAME" 2>/dev/null || printf 'inactive')"
   start_service || warn '自启已注册，但本次拉起失败；稍后可用: warp restart'
 }
 
@@ -971,8 +989,8 @@ panel_state() {
   if tunnel_up; then up='已连接'; fi
   if [ -f "$SVC" ]; then
     if has systemctl; then
-      svc=$(systemctl is-active warp-v6only.service 2>/dev/null || true)
-      wd=$(systemctl is-active warp-v6only-watchdog.timer 2>/dev/null || true)
+      svc=$(systemctl is-active "$SVC_NAME" 2>/dev/null || true)
+      wd=$(systemctl is-active "$WD_TMR_NAME" 2>/dev/null || true)
     fi
     if [ -z "$svc" ]; then svc='未知'; fi
     if [ -z "$wd" ]; then wd='未知'; fi
