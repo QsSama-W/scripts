@@ -13,6 +13,7 @@
 #
 #  用法：
 #    bash bt-ipv6-fix.sh            不带参数 → 进入交互菜单（推荐）
+#    bash bt-ipv6-fix.sh --fix      直接执行修复（菜单里的「2) 一键修复」走这个）
 #    bash bt-ipv6-fix.sh --check    只检测，不做任何改动
 #    bash bt-ipv6-fix.sh --listen   查看端口监听详情
 #    bash bt-ipv6-fix.sh --rollback 还原到修复前的状态
@@ -47,6 +48,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --check)    MODE="check" ;;
         --listen)   MODE="listen" ;;
+        --fix)      MODE="fix" ;;
         --rollback) MODE="rollback" ;;
         --port)     FORCE_PORT="${2:-}"; shift ;;
         -h|--help)  awk 'NR>1 { if ($0 ~ /^#/) print; else exit }' "$0"; exit 0 ;;
@@ -252,7 +254,7 @@ self_test() {
 #  交互菜单
 # =============================================================================
 menu() {
-    local ch port st txt
+    local ch port st txt rc
     while :; do
         detect_port >/dev/null
         port="$PORT_DETECTED"
@@ -280,12 +282,14 @@ menu() {
         read -r ch || exit 0
         case "$ch" in
             1) bash "$SELF" --check ;;
-            2) bash "$SELF" ;;
+            2) bash "$SELF" --fix ;;
             3) bash "$SELF" --listen ;;
             4) bash "$SELF" --rollback ;;
             0|q|Q|"") exit 0 ;;
             *) printf '无效输入，请重新选择\n'; continue ;;
         esac
+        rc=$?
+        [ "$rc" -ne 0 ] && wa "上一动作退出码 $rc"
         printf '\n按回车返回菜单（Ctrl+C 退出）...'
         read -r ch || exit 0
     done
