@@ -39,6 +39,7 @@
 | `bt_panel.sh` | 宝塔面板[正式版]安装 |
 | `bt_panel_12.sh` | 宝塔面板[稳定版]安装 |
 | `bt-ipv6-fix.sh` | 宝塔面板v6访问修复 |
+| `bt-ipv4-fix.sh` | 宝塔面板v4访问修复-IPv4 |
 | `1panel.sh` | 1panel安装 |
 | **测试** | |
 | `nq_test.sh` | NodeQuality 节点质量测试 |
@@ -264,6 +265,15 @@ Debian / Ubuntu 通用：
 # bt-ipv6-fix.sh
 wget -O bt-ipv6-fix.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/bt-ipv6-fix.sh?t=$RANDOM" && bash bt-ipv6-fix.sh
 ```
+
+### 宝塔面板v4访问修复
+
+Debian / Ubuntu 通用：
+```bash
+# bt-ipv4-fix.sh
+wget -O bt-ipv4-fix.sh "https://raw.githubusercontent.com/QsSama-W/scripts/main/bt-ipv4-fix.sh?t=$RANDOM" && bash bt-ipv4-fix.sh
+```
+
 
 ### SSH端口修改
 
